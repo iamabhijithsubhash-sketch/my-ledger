@@ -25,16 +25,12 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{text-align:left;p
 <body>
 <header><div><div class="brand" id="appTitle">MY LEDGER</div><div class="sub">Income & Expense Tracker</div></div><div class="clock"><span id="liveTime">--:--:--</span><small id="liveDate">Loading date…</small></div></header>
 <section class="auth-card" id="authCard">
- <h2 style="margin-top:0">My Ledger — Secure Cloud Login</h2>
- <p class="note">Connect your Supabase project once, then sign in with your own email. Use only the Project URL and Publishable key. Never enter the Secret key here.</p>
- <label>Supabase Project URL<input id="sbUrl" type="url" placeholder="https://your-project-id.supabase.co" autocomplete="off"></label>
- <label>Supabase Publishable key<input id="sbKey" type="text" placeholder="sb_publishable_…" autocomplete="off"></label>
- <button class="dark" id="saveConnection">Save connection</button>
- <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+ <h2 style="margin-top:0">My Ledger — Login</h2>
+ <p class="note">Sign in with your email, or create a new account. Your ledger is private to your account.</p>
  <label>Email<input id="authEmail" type="email" placeholder="you@example.com" autocomplete="email"></label>
  <label>Password<input id="authPassword" type="password" placeholder="Password" autocomplete="current-password"></label>
  <div class="auth-actions"><button class="primary" id="signIn">Login</button><button id="signUp">Create account</button></div>
- <div class="status" id="authStatus">Not connected. Enter your Supabase Project URL and Publishable key.</div>
+ <div class="status" id="authStatus">Checking app connection…</div>
 </section>
 <div id="appShell" class="hidden">
 <main class="wrap">
@@ -162,11 +158,21 @@ $('reset').onclick=()=>{if(confirm('Delete ALL transactions and settings from th
 function download(n,c,t){let a=document.createElement('a'),u=URL.createObjectURL(new Blob([c],{type:t}));a.href=u;a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
 function tick(){let d=now();$('liveTime').textContent=d.toLocaleTimeString('en-IN');$('liveDate').textContent=d.toLocaleDateString('en-IN',{weekday:'short',day:'2-digit',month:'short',year:'numeric'})}tick();setInterval(tick,1000);
 // --- Supabase authentication and per-user cloud sync (V8) ---
+// App owner: configure these two public Supabase values once before publishing.
+// The Publishable key is intended for browser use; NEVER put a Secret/service-role key here.
+const SUPABASE_URL = 'https://rpxxkghwptvqpgqcoejg.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_UxoD-u2dgxd1MX7GJayt8A_MN3gTUwW';
 let cloudClient=null, syncTimer=null, lastCloudIds=new Set();
 const LEGACY_DATA_KEY=DATA, LEGACY_CFG_KEY=CFG;
 function authMsg(t,isError=false){$('authStatus').textContent=t;$('authStatus').style.color=isError?'#c94c58':'#748198'}
-function saveConnection(){const url=$('sbUrl').value.trim(),key=$('sbKey').value.trim();if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)||!key.startsWith('sb_publishable_')){authMsg('Please enter a valid Supabase Project URL and Publishable key.',true);return}localStorage.setItem('my-ledger-sb-url',url);localStorage.setItem('my-ledger-sb-key',key);cloudClient=window.supabase.createClient(url,key);authMsg('Connection saved. Now login or create your account.');}
-function initCloud(){const url=localStorage.getItem('my-ledger-sb-url'),key=localStorage.getItem('my-ledger-sb-key');if(url&&key){$('sbUrl').value=url;$('sbKey').value=key;cloudClient=window.supabase.createClient(url,key);authMsg('Supabase connection loaded. Login to continue.')} }
+function initCloud(){
+  const url=SUPABASE_URL.trim(), key=SUPABASE_PUBLISHABLE_KEY.trim();
+  if(!url.startsWith('https://') || !key.startsWith('sb_publishable_')){
+    authMsg('App setup is incomplete. Please contact the app administrator.',true); return;
+  }
+  cloudClient=window.supabase.createClient(url,key);
+  authMsg('Ready. Login or create your account.');
+}
 function toRow(x,user){return {id:x.id,user_id:user.id,transaction_type:String(x.type||'Expense').toLowerCase(),amount:Number(x.amount),account_name:x.account||x.fromAccount||'Transfer',sub_account_name:x.subAccount||null,category:x.category||null,note:x.note||null,transaction_date:x.date,transaction_time:x.time||null,from_account_name:x.fromAccount||null,from_sub_account_name:x.fromSubAccount||null,to_account_name:x.toAccount||null,to_sub_account_name:x.toSubAccount||null};}
 function fromRow(r){return {id:r.id,type:r.transaction_type==='income'?'Income':r.transaction_type==='expense'?'Expense':'Transfer',amount:Number(r.amount),date:r.transaction_date,time:r.transaction_time||'',account:r.account_name,subAccount:r.sub_account_name||'',category:r.category||'',note:r.note||'',fromAccount:r.from_account_name||'',fromSubAccount:r.from_sub_account_name||'',toAccount:r.to_account_name||'',toSubAccount:r.to_sub_account_name||''};}
 async function loadUserData(user){
@@ -207,9 +213,8 @@ async function syncCloud(){const user=window.currentUser;if(!user||!cloudClient)
   lastCloudIds=ids;localStorage.setItem(DATA+'-'+user.id,JSON.stringify(data));localStorage.setItem(CFG+'-'+user.id,JSON.stringify(cfg));authMsg('Signed in · Cloud sync up to date');
 }
 async function enterSession(session){window.currentUser=session.user;try{await loadUserData(session.user);$('authCard').classList.add('hidden');$('appShell').classList.remove('hidden');authMsg('Signed in · Cloud sync ready');}catch(e){window.currentUser=null;authMsg('Could not load cloud data: '+(e.message||'Check database setup.'),true)}}
-$('saveConnection').onclick=saveConnection;
-$('signIn').onclick=async()=>{if(!cloudClient)saveConnection();if(!cloudClient)return;const email=$('authEmail').value.trim(),password=$('authPassword').value;if(!email||!password)return authMsg('Enter email and password.',true);authMsg('Signing in…');const {data,error}=await cloudClient.auth.signInWithPassword({email,password});if(error)return authMsg(error.message,true);await enterSession(data.session)};
-$('signUp').onclick=async()=>{if(!cloudClient)saveConnection();if(!cloudClient)return;const email=$('authEmail').value.trim(),password=$('authPassword').value;if(!email||password.length<6)return authMsg('Enter email and a password with at least 6 characters.',true);authMsg('Creating account…');const {data,error}=await cloudClient.auth.signUp({email,password});if(error)return authMsg(error.message,true);if(data.session)await enterSession(data.session);else authMsg('Account created. Check your email to confirm, then return here and login.')};
+$('signIn').onclick=async()=>{if(!cloudClient)return authMsg('App connection is not configured. Please contact the app administrator.',true);const email=$('authEmail').value.trim(),password=$('authPassword').value;if(!email||!password)return authMsg('Enter email and password.',true);authMsg('Signing in…');const {data,error}=await cloudClient.auth.signInWithPassword({email,password});if(error)return authMsg(error.message,true);await enterSession(data.session)};
+$('signUp').onclick=async()=>{if(!cloudClient)return authMsg('App connection is not configured. Please contact the app administrator.',true);const email=$('authEmail').value.trim(),password=$('authPassword').value;if(!email||password.length<6)return authMsg('Enter email and a password with at least 6 characters.',true);authMsg('Creating account…');const {data,error}=await cloudClient.auth.signUp({email,password});if(error)return authMsg(error.message,true);if(data.session)await enterSession(data.session);else authMsg('Account created. Check your email to confirm, then return here and login.')};
 if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(()=>{}));}
 initCloud();
 $('logoutBtn').onclick=async()=>{if(cloudClient)await cloudClient.auth.signOut()};
