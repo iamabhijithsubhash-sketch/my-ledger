@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111b2d"><link rel="manifest" href="./manifest.webmanifest"><title>My Ledger</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--bg:#f3f5f9;--card:#fff;--ink:#182338;--muted:#748198;--line:#e5eaf1;--nav:#111b2d;--blue:#4968d7;--green:#13845b;--red:#c94c58}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+header{background:var(--nav);color:white;padding:17px max(16px,calc((100% - 1120px)/2));display:flex;justify-content:space-between;align-items:center;gap:12px}
+.brand{font-size:21px;font-weight:850;letter-spacing:.5px}.sub{font-size:11px;color:#b8c4d7;margin-top:3px}.clock{text-align:right;font-weight:750;font-variant-numeric:tabular-nums}.clock small{display:block;color:#b8c4d7;font-weight:400;font-size:10px}
+.wrap{max-width:1120px;margin:20px auto;padding:0 15px}.toolbar,.tabs{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+button,input,select{font:inherit;border:1px solid var(--line);border-radius:10px;padding:10px 11px;background:white;color:var(--ink)}button{cursor:pointer;font-weight:650}.primary{background:var(--blue);border-color:var(--blue);color:white}.dark{background:#26344c;border-color:#26344c;color:white}.tab.active{background:#e9edff;color:#344fb7;border-color:#dbe2ff}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:11px}.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:15px;box-shadow:0 3px 12px #17203308}.kicker{font-size:11px;color:var(--muted);font-weight:700}.amount{font-size:24px;font-weight:850;margin-top:6px;overflow-wrap:anywhere}.green{color:var(--green)}.red{color:var(--red)}
+.split{display:grid;grid-template-columns:1.1fr .9fr;gap:13px}.panel{margin-top:14px}.panel h2{font-size:17px;margin:0 0 13px}.fields{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}label{font-size:12px;color:var(--muted);font-weight:650;display:block}label input,label select{display:block;width:100%;margin-top:5px}
+form button{margin-top:12px}.note{font-size:11px;color:var(--muted);line-height:1.5}.pill{font-size:10px;padding:4px 7px;border-radius:20px;background:#eef2ff;color:#4059b2;display:inline-block}
+table{width:100%;border-collapse:collapse;font-size:12px}th,td{text-align:left;padding:10px 7px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-size:10px;text-transform:uppercase}td:last-child,th:last-child{text-align:right}.income{color:var(--green);font-weight:750}.expense{color:var(--red);font-weight:750}
+.table-scroll{overflow-x:auto}.empty{text-align:center;color:var(--muted);padding:24px}.actions{display:flex;justify-content:flex-end;gap:5px}.small{padding:5px 7px;font-size:11px}.danger{color:var(--red)}.bar{height:8px;background:#edf0f5;border-radius:8px;overflow:hidden;margin-top:7px}.bar span{display:block;height:100%;background:var(--blue)}
+.setting-row{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}.setting-row input{max-width:180px;padding:7px}.setting-row select{padding:7px}.setting-tools{display:flex;gap:5px;flex-wrap:wrap}
+.hidden{display:none!important}
+.auth-card{max-width:560px;margin:22px auto;padding:18px;background:white;border:1px solid var(--line);border-radius:16px}.auth-card input{width:100%;margin:5px 0 12px}.auth-actions{display:flex;gap:8px;flex-wrap:wrap}.status{font-size:12px;margin-top:10px;color:var(--muted)}.section-title{font-weight:750;margin:4px 0 8px}.inline-add{display:flex;gap:7px;flex-wrap:wrap;margin:8px 0 13px}.inline-add input,.inline-add select{flex:1;min-width:110px}
+@media(max-width:760px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.split{grid-template-columns:1fr}.amount{font-size:21px}.wrap{margin:14px auto}table{min-width:620px}.toolbar>*{max-width:100%}header{align-items:flex-start}.brand{font-size:20px}}
+@media(max-width:390px){.card{padding:12px}.grid{gap:8px}.clock{font-size:13px}}
+</style></head>
+<body>
+<header><div><div class="brand" id="appTitle">MY LEDGER</div><div class="sub">Income & Expense Tracker</div></div><div class="clock"><span id="liveTime">--:--:--</span><small id="liveDate">Loading date…</small></div></header>
+<section class="auth-card" id="authCard">
+ <h2 style="margin-top:0">My Ledger — Secure Cloud Login</h2>
+ <p class="note">Connect your Supabase project once, then sign in with your own email. Use only the Project URL and Publishable key. Never enter the Secret key here.</p>
+ <label>Supabase Project URL<input id="sbUrl" type="url" placeholder="https://your-project-id.supabase.co" autocomplete="off"></label>
+ <label>Supabase Publishable key<input id="sbKey" type="text" placeholder="sb_publishable_…" autocomplete="off"></label>
+ <button class="dark" id="saveConnection">Save connection</button>
+ <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+ <label>Email<input id="authEmail" type="email" placeholder="you@example.com" autocomplete="email"></label>
+ <label>Password<input id="authPassword" type="password" placeholder="Password" autocomplete="current-password"></label>
+ <div class="auth-actions"><button class="primary" id="signIn">Login</button><button id="signUp">Create account</button></div>
+ <div class="status" id="authStatus">Not connected. Enter your Supabase Project URL and Publishable key.</div>
+</section>
+<div id="appShell" class="hidden">
+<main class="wrap">
+ <div class="toolbar" style="justify-content:flex-end"><button id="logoutBtn">Sign out</button></div><nav class="tabs"><button class="tab active" data-page="home">Dashboard</button><button class="tab" data-page="settings">Customize App ⚙</button></nav>
+ <section id="home">
+  <div class="toolbar">
+   <label style="min-width:130px">From date<input id="dateFrom" type="date" aria-label="From date"></label>
+   <label style="min-width:130px">To date<input id="dateTo" type="date" aria-label="To date"></label>
+   <input id="month" type="month" aria-label="Month filter">
+   <button id="clear">Clear filters</button><button class="dark" id="backup">Export backup</button><button id="restoreBtn">Restore backup</button><input id="restoreFile" type="file" accept=".json" hidden>
+  </div>
+  <div class="grid">
+   <div class="card"><div class="kicker">TOTAL BALANCE</div><div class="amount" id="balance">₹0.00</div></div>
+   <div class="card"><div class="kicker">INCOME (FILTERED)</div><div class="amount green" id="income">₹0.00</div></div>
+   <div class="card"><div class="kicker">EXPENSE (FILTERED)</div><div class="amount red" id="expense">₹0.00</div></div>
+   <div class="card"><div class="kicker">NET (FILTERED)</div><div class="amount" id="net">₹0.00</div></div>
+  </div>
+  <div class="split">
+   <section class="card panel"><h2>Add transaction</h2>
+    <form id="txForm"><div class="fields">
+     <label>Type<select id="type"><option>Expense</option><option>Income</option><option>Transfer</option></select></label>
+     <label>Amount (₹)<input id="amount" type="number" min=".01" step=".01" placeholder="0.00" required></label>
+     
+     <label id="accountWrap">Account<select id="account"></select></label>
+     <label id="subAccountWrap" class="hidden">Sub-account<select id="subAccount"></select></label>
+     <label id="fromWrap" class="hidden">From account<select id="fromAccount"></select></label>
+     <label id="fromSubWrap" class="hidden">From sub-account<select id="fromSubAccount"></select></label>
+     <label id="toWrap" class="hidden">To account<select id="toAccount"></select></label>
+     <label id="toSubWrap" class="hidden">To sub-account<select id="toSubAccount"></select></label>
+     <label id="categoryWrap">Category<select id="category"></select></label>
+     <label>Date<input id="date" type="date" required></label>
+     <label>Time<input id="time" type="time" required></label>
+     <label style="grid-column:1/-1">Note (optional)<input id="note" maxlength="120" placeholder="Transaction note"></label>
+    </div><button class="primary" type="submit">+ Save transaction</button>
+    <div class="note" style="margin-top:8px">Use Income for money received, Expense for money paid, and Transfer to move money between your own accounts. Transfers do not count as income or expense.</div></form>
+   </section>
+   <section class="card panel"><h2>Account balances</h2><div id="accounts"></div><div class="note" style="margin-top:12px">These balances reflect all recorded transactions, not just the selected month.</div></section>
+  </div>
+  <section class="card panel"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><h2 style="margin:0">Transactions</h2><div class="toolbar" style="margin:0"><input id="search" placeholder="Search note / category"><button id="csv">Export CSV</button></div></div>
+   <div class="table-scroll"><table><thead><tr><th>Date & time</th><th>Type / Category</th><th>Account</th><th>Amount</th><th>Action</th></tr></thead><tbody id="rows"></tbody></table></div><div class="note" id="count" style="margin-top:9px"></div>
+  </section>
+  
+ </section>
+ <section id="settings" class="hidden">
+  <div class="card panel"><h2>Customize your app</h2><p class="note">Change the app name and manage accounts and categories. Changes are saved on this device automatically. Changes are saved on this device automatically. Accounts or categories already used in transactions cannot be removed until those transactions are deleted or changed.</p>
+   <div class="split">
+    <div><div class="section-title">App name</div><div class="inline-add"><input id="appNameInput" maxlength="32" placeholder="Enter app name"><button class="primary" id="saveAppName">Save name</button></div></div>
+    <div><div class="section-title">Accounts</div><div class="inline-add"><input id="newAccount" placeholder="e.g. Wallet"><button class="primary" id="addAccount">Add</button></div><div id="accountList"></div></div>
+   </div><hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+   <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+   <div class="section-title">Account sub-options</div>
+   <p class="note">Add sub-accounts under each main account. Sub-options are labels under the main account. All transactions affect only the main account balance.</p>
+   <div class="inline-add"><select id="subParent"></select><input id="newSubAccount" placeholder="e.g. GPay"><button class="primary" id="addSubAccount">Add sub-option</button></div>
+   <div id="subAccountList"></div>
+   <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+   <div class="section-title">Categories</div><div class="inline-add"><select id="newCatType"><option>Expense</option><option>Income</option></select><input id="newCategory" placeholder="New category"><button class="primary" id="addCategory">Add category</button></div><div class="split"><div><b>Expense categories</b><div id="expenseCats"></div></div><div><b>Income categories</b><div id="incomeCats"></div></div></div>
+   <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+   <div class="section-title">Data tools</div><div class="toolbar"><button class="dark" id="settingsBackup">Export backup</button><button id="settingsRestore">Restore backup</button><button class="danger" id="reset">Delete all app data</button></div>
+  </div>
+ </section>
+ <p class="note" style="padding:10px 2px">Your ledger is linked to your signed-in account and syncs to Supabase when online. Keep regular backups as an extra precaution.</p>
+</main>
+</div>
+<script>
+const DATA='my-ledger-v2-data',CFG='my-ledger-v2-settings';
+const defaults={scopes:['Personal','Loco Mobiles'],accounts:['Cash','Bank','Credit Card','Savings Account','Business Account','Business Cash'],categories:{Expense:['Food','Travel','Shopping','Bills','Stock Purchase','Repair','Accessories','Rent','Other'],Income:['Salary','Sales','Service Income','Other']},subAccounts:{}};
+let cfg;try{cfg=JSON.parse(localStorage.getItem(CFG))||defaults}catch(e){cfg=JSON.parse(JSON.stringify(defaults))}
+cfg.scopes=cfg.scopes||defaults.scopes;cfg.accounts=cfg.accounts||defaults.accounts;cfg.categories=cfg.categories||JSON.parse(JSON.stringify(defaults.categories));cfg.appName=cfg.appName||'MY LEDGER';cfg.subAccounts=cfg.subAccounts||{};cfg.accounts.forEach(a=>{if(!Array.isArray(cfg.subAccounts[a]))cfg.subAccounts[a]=[]});
+let data=[];try{data=JSON.parse(localStorage.getItem(DATA)||'[]');if(!Array.isArray(data))data=[]}catch(e){}
+const $=id=>document.getElementById(id),money=n=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(n||0);
+const now=()=>new Date(),dateNow=()=>{let d=now();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')},timeNow=()=>now().toTimeString().slice(0,5);
+$('date').value=dateNow();$('time').value=timeNow();$('month').value=dateNow().slice(0,7);
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function saveData(){localStorage.setItem(DATA,JSON.stringify(data));render();if(window.currentUser)queueCloudSync()}
+function saveCfg(){localStorage.setItem(CFG,JSON.stringify(cfg));fillOptions();render();renderSettings();applyAppName();if(window.currentUser)queueCloudSync()}
+function applyAppName(){$('appTitle').textContent=cfg.appName||'MY LEDGER';document.title=(cfg.appName||'MY LEDGER')+' — Ledger';if($('appNameInput'))$('appNameInput').value=cfg.appName||'MY LEDGER'}
+function fillSelect(id,items,placeholder){$(id).innerHTML=(placeholder?'<option value="">'+esc(placeholder)+'</option>':'')+items.map(v=>'<option>'+esc(v)+'</option>').join('')}
+function fillSubSelect(id,parent,selected){let opts=cfg.subAccounts[parent]||[];fillSelect(id,opts,'No sub-option');if(selected&&opts.includes(selected))$(id).value=selected}
+function fillOptions(){fillSelect('account',cfg.accounts);fillSelect('fromAccount',cfg.accounts);fillSelect('toAccount',cfg.accounts);fillSelect('category',cfg.categories[$('type').value]||[]);fillSelect('subParent',cfg.accounts);fillSubSelect('subAccount',$('account').value);fillSubSelect('fromSubAccount',$('fromAccount').value);fillSubSelect('toSubAccount',$('toAccount').value);toggleTxFields()}
+function toggleTxFields(){let transfer=$('type').value==='Transfer';$('accountWrap').classList.toggle('hidden',transfer);$('subAccountWrap').classList.toggle('hidden',transfer||!(cfg.subAccounts[$('account').value]||[]).length);$('categoryWrap').classList.toggle('hidden',transfer);$('fromWrap').classList.toggle('hidden',!transfer);$('toWrap').classList.toggle('hidden',!transfer);$('fromSubWrap').classList.toggle('hidden',!transfer||!(cfg.subAccounts[$('fromAccount').value]||[]).length);$('toSubWrap').classList.toggle('hidden',!transfer||!(cfg.subAccounts[$('toAccount').value]||[]).length);if(!transfer)fillSelect('category',cfg.categories[$('type').value]||[])}
+$('type').onchange=()=>{fillSelect('category',cfg.categories[$('type').value]||[]);toggleTxFields()};
+$('account').onchange=()=>{fillSubSelect('subAccount',$('account').value);toggleTxFields()};
+$('fromAccount').onchange=()=>{fillSubSelect('fromSubAccount',$('fromAccount').value);toggleTxFields()};
+$('toAccount').onchange=()=>{fillSubSelect('toSubAccount',$('toAccount').value);toggleTxFields()};
+function filtered(){let m=$('month').value,from=$('dateFrom').value,to=$('dateTo').value,q=$('search').value.toLowerCase();return data.filter(x=>(!m||String(x.date||'').startsWith(m))&&(!from||String(x.date||'')>=from)&&(!to||String(x.date||'')<=to)&&(!q||[x.note,x.category,x.account,x.subAccount,x.fromAccount,x.fromSubAccount,x.toAccount,x.toSubAccount,x.type].join(' ').toLowerCase().includes(q)))}
+function render(){
+let list=filtered(),inc=list.filter(x=>x.type==='Income').reduce((a,x)=>a+x.amount,0),exp=list.filter(x=>x.type==='Expense').reduce((a,x)=>a+x.amount,0);
+$('income').textContent=money(inc);$('expense').textContent=money(exp);$('net').textContent=money(inc-exp);
+$('balance').textContent=money(cfg.accounts.reduce((sum,a)=>sum+data.filter(x=>x.type!=='Transfer'&&x.account===a).reduce((n,x)=>n+(x.type==='Income'?x.amount:-x.amount),0),0));
+$('accounts').innerHTML=cfg.accounts.map(a=>{let v=data.reduce((n,x)=>{if(x.type==='Transfer'){if(x.fromAccount===a)n-=x.amount;if(x.toAccount===a)n+=x.amount;return n;}if(x.account===a)n+=(x.type==='Income'?x.amount:-x.amount);return n;},0);return `<div class="setting-row"><b>${esc(a)}</b><b class="${v<0?'red':'green'}">${money(v)}</b></div>`}).join('')||'<div class="empty">Add accounts in Customize App.</div>';
+$('rows').innerHTML=list.slice().sort((a,b)=>(b.date+' '+(b.time||'')).localeCompare(a.date+' '+(a.time||''))).map(x=>`<tr><td>${esc(x.date)}<br><span class="note">${esc(x.time||'')}</span></td><td><b>${esc(x.type)}</b><br><span class="note">${x.type==='Transfer'?'Account transfer':esc(x.category||'')}${x.note?' · '+esc(x.note):''}</span></td><td>${x.type==='Transfer'?esc(x.fromAccount)+(x.fromSubAccount?' / '+esc(x.fromSubAccount):'')+' → '+esc(x.toAccount)+(x.toSubAccount?' / '+esc(x.toSubAccount):''):esc(x.account)+(x.subAccount?' / '+esc(x.subAccount):'')}</td><td class="${x.type==='Income'?'income':x.type==='Transfer'?'':'expense'}">${x.type==='Income'?'+':x.type==='Expense'?'−':''}${money(x.amount)}</td><td><button class="small danger" data-del="${esc(x.id)}">Delete</button></td></tr>`).join('')||'<tr><td colspan="5" class="empty">No transactions yet. Add your first entry above.</td></tr>';
+$('count').textContent=`Showing ${list.length} transaction(s)`;
+
+}
+function renderSettings(){
+fillSelect('subParent',cfg.accounts);
+$('subAccountList').innerHTML=cfg.accounts.map(a=>`<div class="setting-row"><b>${esc(a)}</b><div>${(cfg.subAccounts[a]||[]).map((v,i)=>`<div class="setting-row"><span>${esc(v)}</span><div class="setting-tools"><button class="small" data-subedit="${esc(a)}" data-index="${i}">Rename</button><button class="small danger" data-subremove="${esc(a)}" data-index="${i}">Remove</button></div></div>`).join('')||'<span class="note">No sub-options</span>'}</div></div>`).join('');
+$('accountList').innerHTML=cfg.accounts.map((v,i)=>itemRow(v,'account',i)).join('')||'<div class="note">No accounts</div>';
+$('expenseCats').innerHTML=cfg.categories.Expense.map((v,i)=>itemRow(v,'Expense',i)).join('')||'<div class="note">No categories</div>';
+$('incomeCats').innerHTML=cfg.categories.Income.map((v,i)=>itemRow(v,'Income',i)).join('')||'<div class="note">No categories</div>';
+}
+function itemRow(v,type,i){return `<div class="setting-row"><span>${esc(v)}</span><div class="setting-tools"><button class="small" data-edit="${type}" data-index="${i}">Rename</button><button class="small danger" data-remove="${type}" data-index="${i}">Remove</button></div></div>`}
+$('txForm').onsubmit=e=>{e.preventDefault();let amount=Number($('amount').value);if(!Number.isFinite(amount)||amount<=0)return alert('Enter a valid amount.');if(!$('date').value||!$('time').value)return alert('Please complete the date and time.');let type=$('type').value;let tx={id:(crypto.randomUUID?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(16).slice(2)),type,amount,date:$('date').value,time:$('time').value,note:$('note').value.trim()};if(type==='Transfer'){let from=$('fromAccount').value,to=$('toAccount').value;if(!from||!to)return alert('Choose both accounts.');if(from===to)return alert('From and To accounts must be different.');tx.fromAccount=from;tx.toAccount=to;tx.fromSubAccount=$('fromSubAccount').value||'';tx.toSubAccount=$('toSubAccount').value||'';}else{let category=$('category').value;if(!category)return alert('Add a category in Customize App first.');if(!$('account').value)return alert('Please choose an account.');tx.account=$('account').value;tx.subAccount=$('subAccount').value||'';tx.category=category;}try{data.push(tx);localStorage.setItem(DATA,JSON.stringify(data));if(window.currentUser)queueCloudSync();$('amount').value='';$('note').value='';$('date').value=dateNow();$('time').value=timeNow();render();alert(type==='Transfer'?'Transfer saved successfully.':'Transaction saved successfully.')}catch(err){alert('Could not save transaction. Please check browser storage and try again.')}};
+$('rows').onclick=e=>{let id=e.target.dataset.del;if(id&&confirm('Delete this transaction?')){data=data.filter(x=>x.id!==id);saveData()}};
+['month','dateFrom','dateTo'].forEach(id=>$(id).onchange=render);$('search').oninput=render;
+$('clear').onclick=()=>{$('month').value='';$('dateFrom').value='';$('dateTo').value='';$('search').value='';render()};
+function addItem(kind,value,catType){value=value.trim();if(!value)return;let arr=kind==='category'?cfg.categories[catType]:cfg[kind];if(arr.some(x=>x.toLowerCase()===value.toLowerCase()))return alert('This option already exists.');arr.push(value);saveCfg()}
+$('saveAppName').onclick=()=>{let v=$('appNameInput').value.trim();if(!v)return alert('Enter an app name.');cfg.appName=v.toUpperCase();saveCfg();alert('App name updated.');};
+$('addAccount').onclick=()=>{let v=$('newAccount').value.trim();if(!v)return;addItem('accounts',v);if(cfg.accounts.includes(v)&&!cfg.subAccounts[v])cfg.subAccounts[v]=[];saveCfg();$('newAccount').value=''};
+$('addSubAccount').onclick=()=>{let parent=$('subParent').value,v=$('newSubAccount').value.trim();if(!parent||!v)return alert('Choose an account and enter a sub-option.');cfg.subAccounts[parent]=cfg.subAccounts[parent]||[];if(cfg.subAccounts[parent].some(x=>x.toLowerCase()===v.toLowerCase()))return alert('Sub-option already exists.');cfg.subAccounts[parent].push(v);saveCfg();$('newSubAccount').value=''};
+$('addCategory').onclick=()=>{addItem('category',$('newCategory').value,$('newCatType').value);$('newCategory').value=''};
+$('settings').onclick=e=>{
+let b=e.target.closest('button');if(!b)return;
+if(b.dataset.subedit){let parent=b.dataset.subedit,i=Number(b.dataset.index),arr=cfg.subAccounts[parent]||[],old=arr[i],next=prompt('Rename sub-option:',old);if(!next||!next.trim()||next.trim()===old)return;next=next.trim();if(arr.some((v,j)=>j!==i&&v.toLowerCase()===next.toLowerCase()))return alert('Already exists.');arr[i]=next;data.forEach(x=>{if(x.account===parent&&x.subAccount===old)x.subAccount=next;if(x.fromAccount===parent&&x.fromSubAccount===old)x.fromSubAccount=next;if(x.toAccount===parent&&x.toSubAccount===old)x.toSubAccount=next});saveCfg();saveData();return}
+if(b.dataset.subremove){let parent=b.dataset.subremove,i=Number(b.dataset.index),arr=cfg.subAccounts[parent]||[],v=arr[i],used=data.some(x=>(x.account===parent&&x.subAccount===v)||(x.fromAccount===parent&&x.fromSubAccount===v)||(x.toAccount===parent&&x.toSubAccount===v));if(used)return alert('This sub-option is used in saved transactions. Delete those transactions first.');if(confirm('Remove '+v+'?')){arr.splice(i,1);saveCfg()}return}
+if(b.dataset.edit){let t=b.dataset.edit,i=Number(b.dataset.index),arr=t==='account'?cfg.accounts:cfg.categories[t],old=arr[i],next=prompt('Rename option:',old);if(!next||!next.trim()||next.trim()===old)return;next=next.trim();if(arr.some((v,j)=>j!==i&&v.toLowerCase()===next.toLowerCase()))return alert('Already exists.');arr[i]=next;if(t==='account'){cfg.subAccounts[next]=cfg.subAccounts[old]||[];delete cfg.subAccounts[old]}data.forEach(x=>{if(t==='account'&&x.account===old)x.account=next;if(t==='account'&&x.fromAccount===old)x.fromAccount=next;if(t==='account'&&x.toAccount===old)x.toAccount=next;if((t==='Income'||t==='Expense')&&x.type===t&&x.category===old)x.category=next});saveCfg();saveData()}
+if(b.dataset.remove){let t=b.dataset.remove,i=Number(b.dataset.index),arr=t==='account'?cfg.accounts:cfg.categories[t],v=arr[i];let used=data.some(x=>(t==='account'&&(x.account===v||x.fromAccount===v||x.toAccount===v))||((t==='Income'||t==='Expense')&&x.type===t&&x.category===v));if(used)return alert('This option is used in saved transactions. Delete or edit those transactions first.');if(arr.length<=1)return alert('Keep at least one option.');if(confirm('Remove '+v+'?')){arr.splice(i,1);if(t==='account')delete cfg.subAccounts[v];saveCfg()}}
+};
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));$('home').classList.toggle('hidden',b.dataset.page!=='home');$('settings').classList.toggle('hidden',b.dataset.page!=='settings')});
+function backup(){download('my-ledger-v2-backup.json',JSON.stringify({app:'My Ledger',version:5,settings:cfg,transactions:data},null,2),'application/json')}
+$('backup').onclick=backup;$('settingsBackup').onclick=backup;$('restoreBtn').onclick=$('settingsRestore').onclick=()=>$('restoreFile').click();
+$('restoreFile').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let o=JSON.parse(await f.text());let arr=Array.isArray(o)?o:o.transactions;if(!Array.isArray(arr))throw 0;if(confirm('Replace current app data with this backup?')){data=arr;if(o.settings)cfg={...o.settings,appName:o.settings.appName||'MY LEDGER'};cfg.subAccounts=cfg.subAccounts||{};cfg.accounts.forEach(a=>{if(!Array.isArray(cfg.subAccounts[a]))cfg.subAccounts[a]=[]});localStorage.setItem(DATA,JSON.stringify(data));localStorage.setItem(CFG,JSON.stringify(cfg));fillOptions();render();renderSettings();applyAppName();if(window.currentUser)queueCloudSync();alert('Backup restored.')}}catch(err){alert('Invalid backup file.')}e.target.value=''};
+$('csv').onclick=()=>{let rows=[['Date','Time','Type','Amount','Account / From','To','Category','Note'],...filtered().map(x=>[x.date,x.time||'',x.type,x.amount,x.type==='Transfer'?x.fromAccount:x.account,x.toAccount||'',x.category||'',x.note])];download('my-ledger.csv','\ufeff'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\n'),'text/csv;charset=utf-8')};
+$('reset').onclick=()=>{if(confirm('Delete ALL transactions and settings from this browser? Export a backup first.')){data=[];cfg=JSON.parse(JSON.stringify(defaults));cfg.appName='MY LEDGER';localStorage.removeItem(DATA);localStorage.removeItem(CFG);fillOptions();render();renderSettings();applyAppName()}};
+function download(n,c,t){let a=document.createElement('a'),u=URL.createObjectURL(new Blob([c],{type:t}));a.href=u;a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+function tick(){let d=now();$('liveTime').textContent=d.toLocaleTimeString('en-IN');$('liveDate').textContent=d.toLocaleDateString('en-IN',{weekday:'short',day:'2-digit',month:'short',year:'numeric'})}tick();setInterval(tick,1000);
+// --- Supabase authentication and per-user cloud sync (V8) ---
+let cloudClient=null, syncTimer=null, lastCloudIds=new Set();
+const LEGACY_DATA_KEY=DATA, LEGACY_CFG_KEY=CFG;
+function authMsg(t,isError=false){$('authStatus').textContent=t;$('authStatus').style.color=isError?'#c94c58':'#748198'}
+function saveConnection(){const url=$('sbUrl').value.trim(),key=$('sbKey').value.trim();if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)||!key.startsWith('sb_publishable_')){authMsg('Please enter a valid Supabase Project URL and Publishable key.',true);return}localStorage.setItem('my-ledger-sb-url',url);localStorage.setItem('my-ledger-sb-key',key);cloudClient=window.supabase.createClient(url,key);authMsg('Connection saved. Now login or create your account.');}
+function initCloud(){const url=localStorage.getItem('my-ledger-sb-url'),key=localStorage.getItem('my-ledger-sb-key');if(url&&key){$('sbUrl').value=url;$('sbKey').value=key;cloudClient=window.supabase.createClient(url,key);authMsg('Supabase connection loaded. Login to continue.')} }
+function toRow(x,user){return {id:x.id,user_id:user.id,transaction_type:String(x.type||'Expense').toLowerCase(),amount:Number(x.amount),account_name:x.account||x.fromAccount||'Transfer',sub_account_name:x.subAccount||null,category:x.category||null,note:x.note||null,transaction_date:x.date,transaction_time:x.time||null,from_account_name:x.fromAccount||null,from_sub_account_name:x.fromSubAccount||null,to_account_name:x.toAccount||null,to_sub_account_name:x.toSubAccount||null};}
+function fromRow(r){return {id:r.id,type:r.transaction_type==='income'?'Income':r.transaction_type==='expense'?'Expense':'Transfer',amount:Number(r.amount),date:r.transaction_date,time:r.transaction_time||'',account:r.account_name,subAccount:r.sub_account_name||'',category:r.category||'',note:r.note||'',fromAccount:r.from_account_name||'',fromSubAccount:r.from_sub_account_name||'',toAccount:r.to_account_name||'',toSubAccount:r.to_sub_account_name||''};}
+async function loadUserData(user){
+  const [{data:rows,error:e1},{data:settings,error:e2}]=await Promise.all([
+    cloudClient.from('ledger_transactions').select('*').eq('user_id',user.id),
+    cloudClient.from('ledger_settings').select('settings').eq('user_id',user.id).maybeSingle()
+  ]);
+  if(e1)throw e1;if(e2)throw e2;
+  const localKey=DATA+'-'+user.id, localCfgKey=CFG+'-'+user.id;
+  const localRows=JSON.parse(localStorage.getItem(localKey)||'null');
+  const localSettings=JSON.parse(localStorage.getItem(localCfgKey)||'null');
+  if((rows||[]).length===0 && !settings && !localRows && !localSettings){
+    let oldRows=[];try{oldRows=JSON.parse(localStorage.getItem(LEGACY_DATA_KEY)||'[]')}catch(_){}
+    let oldCfg=null;try{oldCfg=JSON.parse(localStorage.getItem(LEGACY_CFG_KEY)||'null')}catch(_){}
+    if((oldRows.length||oldCfg)&&confirm('Old device data found. Import it into this signed-in account? Choose Cancel to start with an empty ledger.')){
+      data=oldRows; if(oldCfg)cfg={...defaults,...oldCfg};
+      await cloudClient.from('ledger_transactions').upsert(data.map(x=>toRow(x,user)));
+      await cloudClient.from('ledger_settings').upsert({user_id:user.id,settings:cfg,updated_at:new Date().toISOString()});
+      localStorage.removeItem(LEGACY_DATA_KEY);localStorage.removeItem(LEGACY_CFG_KEY);
+    } else {data=[];cfg=JSON.parse(JSON.stringify(defaults));cfg.appName='MY LEDGER';}
+  } else {
+    data=(rows||[]).map(fromRow);
+    if(settings?.settings)cfg={...JSON.parse(JSON.stringify(defaults)),...settings.settings};
+    else if(localSettings)cfg={...JSON.parse(JSON.stringify(defaults)),...localSettings};
+    else cfg=JSON.parse(JSON.stringify(defaults));
+  }
+  cfg.accounts=cfg.accounts||defaults.accounts;cfg.categories=cfg.categories||JSON.parse(JSON.stringify(defaults.categories));cfg.subAccounts=cfg.subAccounts||{};cfg.accounts.forEach(a=>{if(!Array.isArray(cfg.subAccounts[a]))cfg.subAccounts[a]=[]});cfg.appName=cfg.appName||'MY LEDGER';
+  localStorage.setItem(localKey,JSON.stringify(data));localStorage.setItem(localCfgKey,JSON.stringify(cfg));lastCloudIds=new Set((rows||[]).map(x=>x.id));
+  localStorage.setItem(DATA,JSON.stringify(data));localStorage.setItem(CFG,JSON.stringify(cfg));fillOptions();render();renderSettings();applyAppName();
+}
+function queueCloudSync(){if(!window.currentUser||!cloudClient)return;clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncCloud().catch(e=>authMsg('Cloud sync error: '+(e.message||'Please check connection.'),true)),500)}
+async function syncCloud(){const user=window.currentUser;if(!user||!cloudClient)return;
+  const ids=new Set(data.map(x=>x.id));
+  const gone=[...lastCloudIds].filter(id=>!ids.has(id));
+  if(gone.length){const {error}=await cloudClient.from('ledger_transactions').delete().eq('user_id',user.id).in('id',gone);if(error)throw error;}
+  if(data.length){const {error}=await cloudClient.from('ledger_transactions').upsert(data.map(x=>toRow(x,user)));if(error)throw error;}
+  const {error:se}=await cloudClient.from('ledger_settings').upsert({user_id:user.id,settings:cfg,updated_at:new Date().toISOString()});if(se)throw se;
+  lastCloudIds=ids;localStorage.setItem(DATA+'-'+user.id,JSON.stringify(data));localStorage.setItem(CFG+'-'+user.id,JSON.stringify(cfg));authMsg('Signed in · Cloud sync up to date');
+}
+async function enterSession(session){window.currentUser=session.user;try{await loadUserData(session.user);$('authCard').classList.add('hidden');$('appShell').classList.remove('hidden');authMsg('Signed in · Cloud sync ready');}catch(e){window.currentUser=null;authMsg('Could not load cloud data: '+(e.message||'Check database setup.'),true)}}
+$('saveConnection').onclick=saveConnection;
+$('signIn').onclick=async()=>{if(!cloudClient)saveConnection();if(!cloudClient)return;const email=$('authEmail').value.trim(),password=$('authPassword').value;if(!email||!password)return authMsg('Enter email and password.',true);authMsg('Signing in…');const {data,error}=await cloudClient.auth.signInWithPassword({email,password});if(error)return authMsg(error.message,true);await enterSession(data.session)};
+$('signUp').onclick=async()=>{if(!cloudClient)saveConnection();if(!cloudClient)return;const email=$('authEmail').value.trim(),password=$('authPassword').value;if(!email||password.length<6)return authMsg('Enter email and a password with at least 6 characters.',true);authMsg('Creating account…');const {data,error}=await cloudClient.auth.signUp({email,password});if(error)return authMsg(error.message,true);if(data.session)await enterSession(data.session);else authMsg('Account created. Check your email to confirm, then return here and login.')};
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(()=>{}));}
+initCloud();
+$('logoutBtn').onclick=async()=>{if(cloudClient)await cloudClient.auth.signOut()};
+if(cloudClient){cloudClient.auth.getSession().then(({data})=>{if(data.session)enterSession(data.session)});cloudClient.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'){window.currentUser=null;data=[];cfg=JSON.parse(JSON.stringify(defaults));localStorage.removeItem(DATA);localStorage.removeItem(CFG);$('appShell').classList.add('hidden');$('authCard').classList.remove('hidden');}})}
+fillOptions();render();renderSettings();applyAppName();
+</script></body></html>
